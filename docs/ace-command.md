@@ -1,62 +1,35 @@
-# Connect ACE Command to Exteriors-CRM
+# ACE Command connection
 
-This connection gives ACE Command narrow access to contacts, jobs, and estimates without sharing a CRM password or exposing a privileged database key.
+ACE Command talks to this CRM through one narrow, revocable, company-scoped doorway.
 
-## Security model
+## How it works
 
-- A token is created by a signed-in CRM user and is bound to that user.
-- Only the token's SHA-256 hash is stored in the CRM database. The raw token is shown once.
-- Read and edit scopes are separate. Edit scope also requires read scope.
-- Tokens can be revoked at any time from **Dashboard → Connections**.
-- Only contacts, jobs, and estimates are available. Deletes, arbitrary fields, sending estimates, signatures, payments, and other tables are not exposed.
-- Every edit requires a unique request ID. Reusing that ID with a different change is rejected.
-- Every successful edit stores the changed before-and-after values in `ace_command_audit`.
-- The API functions use a fixed search path and explicit field allowlists. Public callers cannot read the token table or audit table.
+- A token belongs to one user AND one company. It is stored only as a SHA-256 hash.
+- Every read and edit is filtered to that company, so one company can never see another's records.
+- Only owners and admins can issue a token, and a token stops working the moment its user
+  leaves the company or is demoted below admin.
+- Edits are limited to an allowlist of fields per resource, validated server-side, and are
+  replay-safe: the same request ID with a different payload is rejected.
+- Every edit writes an audit row with the exact before/after values.
 
-## 1. Apply the database change
+## Setup order
 
-Open the SQL editor for the existing database used by Exteriors-CRM. Run the complete contents of:
+1. Run `supabase/002_companies_and_memberships.sql`. It creates `companies` and `memberships`,
+   adds a `company_id` column to `contacts`, `jobs` and `estimates`, tags every existing record
+   as All Concepts Exteriors LLC, and makes your account the owner.
+2. Run `supabase/003_ace_command_connection_tenant_scoped.sql`.
+3. Deploy this repository.
+4. Open **Dashboard → Connections** and create the ACE Command token. Copy it once.
+5. Give that token to ACE Command as `ACE_PLATFORMS_API_TOKEN`.
 
-```text
-supabase/002_ace_command_connection.sql
-```
+## Endpoints
 
-Run it once. This creates the token, request, and audit tables plus the narrowly scoped access functions. It does not change existing CRM records.
+- `GET /api/ace-command/status` — confirms the token and its company and scopes.
+- `GET /api/ace-command/<resource>?id=...` — read one contact, job or estimate.
+- `GET /api/ace-command/<resource>` — list a resource for the token's company.
+- `PATCH /api/ace-command/<resource>` — apply an approved edit with a request ID.
 
-## 2. Deploy the CRM
+## Adding a second company
 
-Merge the reviewed connection branch into the branch Vercel deploys. Confirm the Vercel deployment finishes successfully. No new Vercel environment variable is needed on the CRM: it continues using its existing public URL and anonymous key, while the database functions enforce token access.
-
-## 3. Create the ACE Command token
-
-1. Sign in to Exteriors-CRM.
-2. Open **Dashboard → Connections**.
-3. Name the connection `ACE Command`.
-4. Select read access for contacts, jobs, and estimates. Add edit access only for the record types ACE Command should change.
-5. Select **Create secure token** and copy it immediately. It cannot be recovered later.
-
-## 4. Add the token to ACE Command
-
-Store the copied value as the ACE Command server secret named:
-
-```text
-ACE_PLATFORMS_API_TOKEN
-```
-
-The CRM address defaults to `https://app.aceplatforms.com`. If that changes, set `ACE_PLATFORMS_CRM_URL` to the new HTTPS origin. Never put either value in browser code, chat, GitHub, or CRM records.
-
-## 5. Verify
-
-ACE Command checks the token status and then reads the three authorized record lists. A successful response is required before the integration is shown as connected.
-
-Every edit follows this sequence:
-
-1. Read the current CRM record.
-2. Prepare only the changed allowlisted fields.
-3. Show the owner the exact before-and-after values.
-4. Wait for an unexpired owner approval.
-5. Send the approved change with its stored request ID.
-6. Verify the returned record matches the approved values.
-7. Record the outcome in both systems.
-
-Revoke the token in the CRM to stop all ACE Command access immediately.
+Insert a row into `public.companies`, add `memberships` rows for its users, and tag its records
+with that `company_id`. Tokens issued by an owner of that company can only reach its records.
