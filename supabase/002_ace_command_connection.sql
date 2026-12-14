@@ -287,7 +287,7 @@ begin
         end if;
       else
         if jsonb_typeof(p_payload->v_key) <> 'string'
-          or char_length(p_payload->>v_key) > case when v_key in ('notes','terms_content') then 20000 else 500 end then
+          or char_length(p_payload->>v_key) > (case when v_key in ('notes','terms_content') then 20000 else 500 end) then
           raise exception 'ACE_COMMAND_INVALID_TEXT: %', v_key;
         end if;
         if v_key = any(v_required_keys) and char_length(btrim(p_payload->>v_key)) = 0 then
