@@ -32,6 +32,18 @@ export async function aceRequest(input: {
   return data;
 }
 
+/** Text search and paging. Token, company and permission checks happen inside the database function. */
+export async function aceSearch(input: { token: string; resource: string; payload: Record<string, string> }) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ace_command_search", {
+    p_token: input.token,
+    p_resource: input.resource,
+    p_payload: input.payload,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export function validUuid(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value);
 }

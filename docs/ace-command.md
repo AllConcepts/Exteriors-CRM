@@ -33,3 +33,18 @@ ACE Command talks to this CRM through one narrow, revocable, company-scoped door
 
 Insert a row into `public.companies`, add `memberships` rows for its users, and tag its records
 with that `company_id`. Tokens issued by an owner of that company can only reach its records.
+
+## Search and paging
+
+Run `supabase/004_ace_command_search_and_pagination.sql` after `003`. It adds one read-only
+function, `ace_command_search`, and changes nothing in `003`.
+
+`GET /api/ace-command/{contacts|jobs|estimates}` accepts:
+
+- `search` (up to 100 characters, matched literally against names, addresses, cities, emails,
+  phones, assigned rep or estimate number)
+- `limit` (1-100, default 50) and `offset`
+- `stage` (jobs), `status` (estimates), `contactId` (jobs), `jobId` (estimates)
+
+and returns `{ records, page: { limit, offset, total, hasMore } }`. Every result is limited to
+the token's company; the token is validated by the same `ace_command_request` check as before.
